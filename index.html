@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Private family page</title>
+<style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8f8f2;color:#1f211c;font:16px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:24px}
+main{width:100%;max-width:360px}h1{font:400 32px/1.2 "Iowan Old Style",Palatino,Georgia,serif;margin:0 0 8px}p{margin:0 0 24px;color:#5d6058}label{display:block;font-weight:600;margin-bottom:6px}
+input[type=password],input[type=text]{width:100%;font:inherit;padding:12px 14px;border:1px solid #b9bab0;border-radius:10px;background:#fff}.show{display:flex;gap:8px;align-items:center;font-weight:400;margin:12px 0}.show+button{margin-top:8px}
+button{width:100%;font:inherit;font-weight:600;padding:12px;border:0;border-radius:99px;background:#1f211c;color:#fff;cursor:pointer}button:disabled{opacity:.6;cursor:default}:focus-visible{outline:2px solid #2f7f84;outline-offset:2px}#lang{position:fixed;top:16px;right:16px;width:auto;padding:9px 18px;background:#fff;color:#1f211c;box-shadow:0 1px 10px #0000001a}#msg{min-height:24px;margin:14px 0 0;color:#9b2c1f}</style></head>
+<body><button id="lang" type="button">Russian</button><main><h1 id="h">Family Tree</h1><p id="i">This page is private. Enter the family password to open it.</p>
+<form id="f"><label for="p" id="l">Password</label><input id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+<label class="show"><input id="s" type="checkbox"> <span id="w">Show password</span></label><label class="show"><input id="r" type="checkbox" checked> <span id="k">Remember me on this device</span></label><button id="b">Open</button><p id="msg" role="alert"></p></form></main>
+<script>(()=>{'use strict';const PART=7400000,$=i=>document.getElementById(i),msg=$('msg');
+const W={en:{h:'Family Tree',i:'This page is private. Enter the family password to open it.',l:'Password',w:'Show password',k:'Remember me on this device',b:'Open',lang:'Russian',busy:'Opening…',old:'This browser is too old to open the page. Please update it, or try another one.',password:'That password did not work. Please try again.',network:'The page could not be downloaded. Check your connection and try again.',page:'Something went wrong while opening the page. Please reload.'},
+ru:{h:'Семейное древо',i:'Это закрытая страница. Чтобы открыть её, введите семейный пароль.',l:'Пароль',w:'Показать пароль',k:'Запомнить на этом устройстве',b:'Открыть',lang:'English',busy:'Открываем…',old:'Этот браузер слишком старый. Обновите его или попробуйте другой.',password:'Пароль не подошёл. Попробуйте ещё раз.',network:'Не удалось загрузить страницу. Проверьте соединение и попробуйте ещё раз.',page:'Не удалось открыть страницу. Перезагрузите её.'}};
+let L='en',err='';try{if(localStorage.getItem('family-lang')==='ru')L='ru'}catch(e){}
+const paint=()=>{for(const k of['h','i','l','w','k','lang'])$(k).textContent=W[L][k];$('b').textContent=W[L][$('b').dataset.busy?'busy':'b'];msg.textContent=err?W[L][err]:'';document.documentElement.lang=L};
+$('lang').onclick=()=>{L=L==='en'?'ru':'en';try{localStorage.setItem('family-lang',L)}catch(e){}paint()};paint();
+if(!window.crypto?.subtle||!window.DecompressionStream){err='old';paint();$('b').disabled=true;return}
+const open=(k,b)=>crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},k,b.subarray(12));
+const get=async(u,o)=>{const r=await fetch(u,o);if(!r.ok)throw Error('network');return r};let core;
+/* "Remember me" keeps the unlock key in this browser, marked so it can't be read out. The password itself is never saved. */
+const store=(m,f)=>new Promise((ok,no)=>{const q=indexedDB.open('family-unlock',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);q.onsuccess=()=>{const d=q.result,t=d.transaction('k',m),x=f(t.objectStore('k'));t.oncomplete=()=>{d.close();ok(x.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}}});
+const forget=()=>store('readwrite',o=>o.delete('key')).catch(()=>{});
+/* Runs inside the opened page: adds "Lock on this device" to the Family Tree menu. */
+const lock=()=>{const m=document.getElementById('menuBtn'),p=document.getElementById('pop');if(!m||!p)return;m.addEventListener('click',()=>setTimeout(()=>{if(p.hidden||p.querySelector('#lockBtn'))return;const b=document.createElement('button');b.id='lockBtn';b.textContent=document.documentElement.lang==='ru'?'Забыть пароль на этом устройстве':'Lock on this device';b.onclick=async e=>{e.stopPropagation();await window.__forget();location.reload()};p.append(b)}))};
+$('s').onchange=()=>{$('p').type=$('s').checked?'text':'password'};
+const enter=async saved=>{$('b').disabled=true;$('b').dataset.busy='1';err='';paint();let step='network';
+try{core=core||new Uint8Array(await(await get('core.bin')).arrayBuffer());step='password';
+let key=saved;if(!key){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('p').value.trim().normalize('NFC')),'PBKDF2',false,['deriveKey']);
+key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:core.subarray(0,16),iterations:600000},base,{name:'AES-GCM',length:256},false,['decrypt'])}
+const gz=await open(key,core.subarray(16));step='page';
+if(!saved){if($('r').checked)await store('readwrite',o=>o.put(key,'key')).catch(()=>{});else await forget()}
+const html=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+const seen=new Map();window.__media=i=>{if(!seen.has(i)){const [c,o,n]=window.__layout[i];const p=(async()=>{const b=new Uint8Array(n);let d=0;while(d<n){const k=Math.floor((o+d)/PART),a=(o+d)%PART,l=Math.min(n-d,PART-a),r=await get(`m${c}-${k}.bin`,{headers:{Range:`bytes=${a}-${a+l-1}`}});let x=new Uint8Array(await r.arrayBuffer());if(r.status!==206)x=x.subarray(a,a+l);if(x.length!==l)throw Error('network');b.set(x,d);d+=l}return URL.createObjectURL(new Blob([await open(key,b)],{type:'image/jpeg'}))})();p.catch(()=>seen.delete(i));seen.set(i,p)}return seen.get(i)};
+window.__forget=forget;const at=html.lastIndexOf('</body>'),tag='<script>('+lock+')()</'+'script>';document.open();document.write(at<0?html+tag:html.slice(0,at)+tag+html.slice(at));document.close()}
+catch(x){err=step;if(saved&&step==='password'){await forget();err=''}$('b').disabled=false;delete $('b').dataset.busy;paint();$('p').focus()}};
+$('f').onsubmit=e=>{e.preventDefault();enter()};
+store('readonly',o=>o.get('key')).then(k=>{if(k&&!$('b').disabled)enter(k)}).catch(()=>{})})()</script></body></html>
